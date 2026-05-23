@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>こんだて帳</title>
+<link href="https://fonts.googleapis.com/css2?family=Kaisei+Opti:wght@400;700&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:      #fdf8f2;
+    --surface: #fffcf7;
+    --surface2:#f5ede0;
+    --accent:  #b85c2a;
+    --green:   #4a7c59;
+    --green2:  #d4eadb;
+    --blue:    #3060b0;
+    --blue2:   #dce8fa;
+    --text:    #2d1f0e;
+    --muted:   #7a6452;
+    --border:  #e4d5c1;
+    --shadow:  0 4px 28px rgba(45,31,14,.10);
+    --r:       18px;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  body { font-family:'Noto Sans JP',sans-serif; font-weight:700; background:var(--bg); color:var(--text); min-height:100vh; }
+
+  .hdr { background:var(--accent); padding:18px 20px 14px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:200; box-shadow:0 3px 16px rgba(184,92,42,.35); }
+  .hdr-left { display:flex; flex-direction:column; }
+  .hdr-title { font-family:'Kaisei Opti',serif; font-size:30px; color:#fff; letter-spacing:2px; line-height:1; }
+  .hdr-sub   { font-size:14px; color:rgba(255,255,255,.85); letter-spacing:1px; margin-bottom:2px; }
+  .sync-btn { padding:8px 16px; border-radius:100px; background:rgba(255,255,255,.2); border:2px solid rgba(255,255,255,.5); color:#fff; font-size:13px; font-family:'Noto Sans JP',sans-serif; font-weight:700; cursor:pointer; white-space:nowrap; transition:background .2s; }
+  .sync-btn:hover { background:rgba(255,255,255,.35); }
+  .sync-status { font-size:11px; color:rgba(255,255,255,.75); text-align:right; margin-top:4px; }
+
+  .nav { display:flex; background:var(--surface); border-bottom:2px solid var(--border); position:sticky; top:72px; z-index:190; }
+  .nav-btn { flex:1; padding:16px 8px 13px; border:none; background:transparent; font-family:'Noto Sans JP',sans-serif; font-size:16px; font-weight:700; color:var(--muted); cursor:pointer; border-bottom:4px solid transparent; transition:all .2s; }
+  .nav-btn.active { color:var(--accent); border-bottom-color:var(--accent); }
+
+  .main { padding:16px 12px 40px; width:100%; }
+  .panel { display:none; }
+  .panel.active { display:block; }
+
+  /* 読み込み中オーバーレイ */
+  .loading-overlay {
+    position:fixed; inset:0; background:rgba(253,248,242,.85);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    z-index:999; gap:16px;
+  }
+  .loading-overlay.hidden { display:none; }
+  .spinner {
+    width:48px; height:48px; border:5px solid var(--border);
+    border-top-color:var(--accent); border-radius:50%;
+    animation:spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .loading-msg { font-size:16px; color:var(--muted); font-weight:700; }
+
+  .cal-nav { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+  .cal-nav button { width:48px; height:48px; border-radius:50%; border:2px solid var(--border); background:var(--surface); color:var(--text); font-size:20px; cursor:pointer; transition:background .15s; display:flex; align-items:center; justify-content:center; font-weight:700; }
+  .cal-nav button:hover { background:var(--surface2); }
+  .cal-month { font-family:'Kaisei Opti',serif; font-size:26px; letter-spacing:2px; color:var(--accent); }
+
+  .cal-grid { background:var(--surface); border-radius:var(--r); box-shadow:var(--shadow); overflow:hidden; width:100%; }
+  .cal-heads { display:grid; grid-template-columns:repeat(7,1fr); border-bottom:2px solid var(--border); }
+  .cal-head  { text-align:center; padding:12px 0 10px; font-size:14px; font-weight:700; color:var(--muted); letter-spacing:1px; }
+  .cal-head:first-child { color:#c04040; }
+  .cal-head:last-child  { color:#3060b0; }
+  .cal-cells { display:grid; grid-template-columns:repeat(7,1fr); }
+  .cal-cell { min-height:90px; padding:8px 6px 6px; border-right:1px solid var(--border); border-bottom:1px solid var(--border); cursor:pointer; transition:background .12s; position:relative; }
+  .cal-cell:nth-child(7n) { border-right:none; }
+  .cal-cell:hover { background:#fdf0e6; }
+  .cal-cell.other { opacity:.3; pointer-events:none; }
+  .cal-cell.today .dnum { background:var(--accent); color:#fff; border-radius:50%; width:30px; height:30px; display:flex; align-items:center; justify-content:center; }
+  .cal-cell.selected { background:#fef3ea; }
+  .dnum { font-size:15px; font-weight:700; width:30px; height:30px; display:flex; align-items:center; justify-content:center; margin-bottom:3px; }
+  .cal-cell:nth-child(7n+1) .dnum { color:#c04040; }
+  .cal-cell:nth-child(7n)   .dnum { color:#3060b0; }
+  .ev-chip   { font-size:11px; line-height:1.4; color:var(--blue);   font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:1px 0; }
+  .meal-chip { font-size:11px; line-height:1.4; color:var(--accent); font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:1px 0; }
+  .shop-dot  { position:absolute; bottom:6px; right:6px; width:8px; height:8px; border-radius:50%; background:var(--green); }
+
+  .detail { margin-top:16px; background:var(--surface); border-radius:var(--r); box-shadow:var(--shadow); overflow:hidden; }
+  .detail-hdr { background:var(--surface2); padding:16px 20px; border-bottom:2px solid var(--border); }
+  .detail-date { font-family:'Kaisei Opti',serif; font-size:20px; color:var(--accent); letter-spacing:1px; }
+  .detail-body { padding:20px; }
+  .section-label { font-size:13px; font-weight:700; letter-spacing:2px; color:var(--muted); margin-bottom:12px; }
+  .divider { height:1px; background:var(--border); margin:22px 0; }
+  .hint  { text-align:center; color:var(--muted); font-size:16px; padding:30px 20px; font-weight:700; }
+  .empty { color:var(--muted); font-size:15px; text-align:center; padding:14px; list-style:none; font-weight:700; }
+
+  .ev-input-area { background:#f0f4fc; border-radius:14px; padding:16px; margin-bottom:14px; border:1.5px solid #c8d8f0; }
+  .ev-radio-row  { display:flex; gap:28px; margin-bottom:14px; align-items:center; }
+  .ev-radio-label { display:flex; align-items:center; gap:8px; font-size:16px; color:var(--text); cursor:pointer; font-weight:700; }
+  .ev-radio-label input[type="radio"] { accent-color:var(--blue); width:20px; height:20px; cursor:pointer; }
+  .ev-input-row  { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .ev-text-inp { flex:1; min-width:120px; padding:13px 18px; border-radius:100px; border:2px solid var(--border); font-size:16px; font-family:'Noto Sans JP',sans-serif; font-weight:700; background:#fff; color:var(--text); outline:none; transition:border-color .2s; }
+  .ev-text-inp:focus { border-color:var(--blue); }
+  .ev-text-inp::placeholder { color:var(--muted); font-weight:400; font-size:14px; }
+  .ev-time-sel { padding:13px 16px; border-radius:100px; border:2px solid var(--border); font-size:16px; font-family:'Noto Sans JP',sans-serif; font-weight:700; background:#fff; color:var(--text); outline:none; cursor:pointer; min-width:120px; display:none; }
+  .ev-time-sel.show { display:block; }
+  .ev-add-btn { padding:13px 22px; border-radius:100px; background:var(--blue); color:#fff; border:none; font-size:16px; font-family:'Noto Sans JP',sans-serif; font-weight:700; cursor:pointer; white-space:nowrap; }
+
+  .ev-items { list-style:none; }
+  .ev-item  { border-radius:12px; background:var(--blue2); margin-bottom:8px; overflow:hidden; }
+  .ev-item-row { display:flex; align-items:center; gap:12px; padding:13px 14px; font-size:16px; }
+  .ev-allday-badge { font-size:13px; font-weight:700; color:#fff; background:var(--blue); padding:4px 12px; border-radius:100px; white-space:nowrap; flex-shrink:0; }
+  .ev-time-badge   { font-size:14px; font-weight:700; color:var(--blue); background:#fff; border:2px solid #b0c8f0; padding:4px 12px; border-radius:100px; white-space:nowrap; flex-shrink:0; }
+  .ev-name { flex:1; color:var(--text); font-weight:700; }
+  .ev-edit-btn { background:none; border:1.5px solid var(--blue); color:var(--blue); cursor:pointer; font-size:13px; padding:4px 12px; border-radius:100px; font-family:'Noto Sans JP',sans-serif; font-weight:700; white-space:nowrap; }
+  .ev-del  { background:none; border:none; color:var(--muted); cursor:pointer; font-size:18px; padding:4px 7px; border-radius:6px; font-weight:700; }
+  .ev-del:hover { color:#c04040; }
+  .ev-edit-area { background:#e4eefb; border-top:1px solid #b0c8f0; padding:12px 14px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .ev-edit-time-sel { padding:10px 12px; border-radius:100px; border:2px solid var(--border); font-size:15px; font-family:'Noto Sans JP',sans-serif; font-weight:700; background:#fff; color:var(--text); outline:none; cursor:pointer; min-width:110px; }
+  .ev-edit-inp  { flex:1; min-width:120px; padding:10px 16px; border-radius:100px; border:2px solid var(--border); font-size:15px; font-family:'Noto Sans JP',sans-serif; font-weight:700; background:#fff; color:var(--text); outline:none; }
+  .ev-edit-inp:focus { border-color:var(--blue); }
+  .ev-save-btn   { padding:10px 18px; border-radius:100px; background:var(--blue); color:#fff; border:none; font-size:15px; font-family:'Noto Sans JP',sans-serif; font-weight:700; cursor:pointer; white-space:nowrap; }
+  .ev-cancel-btn { padding:10px 14px; border-radius:100px; background:transparent; color:var(--muted); border:1.5px solid var(--border); font-size:15px; font-family:'Noto Sans JP',sans-serif; font-weight:700; cursor:pointer; white-space:nowrap; }
+
+  .meal-row { display:flex; gap:10px; margin-bottom:24px; }
+  .meal-row input { flex:1; padding:14px 18px; border-radius:100px; border:2px solid var(--border); font-size:17px; font-family:'Noto Sans JP',sans-serif; font-weight:700; background:var(--bg); color:var(--text); outline:none; transition:border-color .2s; }
+  .meal-row input:focus { border-color:var(--accent); }
+  .meal-row input::placeholder { color:var(--muted); font-weight:400; font-size:14px; }
+  .save-btn { padding:14px 26px; border-radius:100px; background:var(--accent); color:#fff; border:none; font-size:16px; font-family:'Noto Sans JP',sans-serif; font-weight:700; cursor:pointer; transition:all .2s; white-space:nowrap; }
+
+  .shop-input-row { display:flex; gap:10px; margin-bottom:14px; }
+  .shop-input-row input { flex:1; padding:13px 18px; border-radius:100px; border:2px solid var(--border); font-size:16px; font-family:'Noto Sans JP',sans-serif; font-weight:700; background:var(--bg); color:var(--text); outline:none; }
+  .shop-input-row input:focus { border-color:var(--green); }
+  .shop-input-row input::placeholder { color:var(--muted); font-weight:400; font-size:14px; }
+  .shop-add-btn { padding:13px 22px; border-radius:100px; background:var(--green); color:#fff; border:none; font-size:16px; font-family:'Noto Sans JP',sans-serif; font-weight:700; cursor:pointer; white-space:nowrap; }
+  .shop-items { list-style:none; }
+  .shop-item { border-radius:12px; background:var(--green2); margin-bottom:8px; overflow:hidden; transition:opacity .2s; }
+  .shop-item.done { opacity:.4; }
+  .shop-item-row { display:flex; align-items:center; gap:12px; padding:13px 14px; font-size:16px; }
+  .shop-item.done .sname { text-decoration:line-through; }
+  .chk { width:26px; height:26px; border-radius:7px; border:2.5px solid var(--green); background:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0; font-size:15px; color:#fff; transition:background .15s; }
+  .shop-item.done .chk { background:var(--green); }
+  .sname { flex:1; color:var(--text); font-weight:700; }
+  .shop-edit-btn { background:none; border:1.5px solid var(--green); color:var(--green); cursor:pointer; font-size:13px; padding:4px 12px; border-radius:100px; font-family:'Noto Sans JP',sans-serif; font-weight:700; white-space:nowrap; }
+  .sdel { background:none; border:none; color:var(--muted); cursor:pointer; font-size:18px; padding:4px 7px; border-radius:6px; }
+  .sdel:hover { color:#c04040; }
+  .shop-edit-area { background:#c4e0cc; border-top:1px solid #a0c8a8; padding:12px 14px; display:flex; gap:8px; align-items:center; }
+  .shop-edit-inp   { flex:1; padding:10px 16px; border-radius:100px; border:2px solid var(--border); font-size:15px; font-family:'Noto Sans JP',sans-serif; font-weight:700; background:#fff; color:var(--text); outline:none; }
+  .shop-save-btn   { padding:10px 18px; border-radius:100px; background:var(--green); color:#fff; border:none; font-size:15px; font-family:'Noto Sans JP',sans-serif; font-weight:700; cursor:pointer; white-space:nowrap; }
+  .shop-cancel-btn { padding:10px 14px; border-radius:100px; background:transparent; color:var(--muted); border:1.5px solid var(--border); font-size:15px; font-family:'Noto Sans JP',sans-serif; font-weight:700; cursor:pointer; white-space:nowrap; }
+
+  .shop-tab-hdr { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+  .shop-tab-title { font-family:'Kaisei Opti',serif; font-size:22px; color:var(--green); letter-spacing:1px; }
+  .clear-done-btn { padding:9px 18px; border-radius:100px; border:2px solid var(--border); background:transparent; font-size:14px; color:var(--muted); cursor:pointer; font-family:'Noto Sans JP',sans-serif; font-weight:700; }
+  .date-group { background:var(--surface); border-radius:14px; box-shadow:var(--shadow); margin-bottom:14px; overflow:hidden; }
+  .date-group-hdr { background:var(--surface2); padding:13px 18px; font-size:16px; font-weight:700; color:var(--accent); display:flex; align-items:center; gap:8px; border-bottom:1px solid var(--border); }
+  .date-group-meal { font-size:14px; color:var(--muted); font-weight:700; }
+  .date-group-body { padding:14px 16px; }
+</style>
+</head>
+<body>
+
+<!-- 読み込み中オーバーレイ -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-msg" id="loadingMsg">データを読み込んでいます…</div>
+</div>
+
+<div class="hdr">
+  <div class="hdr-left">
+    <div class="hdr-sub">家族の</div>
+    <div class="hdr-title">こんだて帳</div>
+  </div>
+  <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
+    <button class="sync-btn" onclick="syncNow()">🔄 同期</button>
+    <div class="sync-status" id="syncStatus">起動中…</div>
+  </div>
+</div>
+
+<div class="nav">
+  <button class="nav-btn active" onclick="showPanel('cal',this)">📅 カレンダー</button>
+  <button class="nav-btn"        onclick="showPanel('shop',this)">🛒 買い物リスト</button>
+</div>
+
+<div class="main">
+  <div id="panel-cal" class="panel active">
+    <div class="cal-nav">
+      <button onclick="changeMonth(-1)">◀</button>
+      <div class="cal-month" id="monthLabel"></div>
+      <button onclick="changeMonth(1)">▶</button>
+    </div>
+    <div class="cal-grid">
+      <div class="cal-heads">
+        <div class="cal-head">日</div><div class="cal-head">月</div>
+        <div class="cal-head">火</div><div class="cal-head">水</div>
+        <div class="cal-head">木</div><div class="cal-head">金</div>
+        <div class="cal-head">土</div>
+      </div>
+      <div class="cal-cells" id="calCells"></div>
+    </div>
+    <div class="detail" id="detail">
+      <div class="hint">↑ 日付をタップして献立と買い物を入力</div>
+    </div>
+  </div>
+  <div id="panel-shop" class="panel">
+    <div class="shop-tab-hdr">
+      <div class="shop-tab-title">🛒 買い物リスト一覧</div>
+      <button class="clear-done-btn" onclick="clearAllDone()">チェック済みを削除</button>
+    </div>
+    <div id="shopAllList"></div>
+  </div>
+</div>
+
+<script>
+// ── Google Apps Script URL ────────────────────────────────
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbxWK_BhNfIeI0BjGOpu9Lrr9TZmdHea9ExOiAiMjGABBMKtrQtIMjts-isL1xZ8_z9-TA/exec';
+
+// ── Data ─────────────────────────────────────────────────
+let meals  = {};
+let shops  = {};
+let events = {};
+
+const today = new Date();
+let curYear=today.getFullYear(), curMonth=today.getMonth(), selDate=null;
+const DOW=['日','月','火','水','木','金','土'];
+
+function dateKey(y,m,d){return `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;}
+
+// ── Google Sheets 同期 ────────────────────────────────────
+async function loadFromServer(){
+  try {
+    const res = await fetch(GAS_URL + '?t=' + Date.now());
+    const text = await res.text();
+    const data = JSON.parse(text);
+    meals  = data.meals  || {};
+    shops  = data.shops  || {};
+    events = data.events || {};
+    setStatus('✅ 同期済み ' + nowStr());
+  } catch(e) {
+    setStatus('⚠️ オフライン（ローカル使用中）');
+    // ローカルキャッシュから復元
+    const cache = localStorage.getItem('kondate_cache');
+    if(cache){const d=JSON.parse(cache);meals=d.meals||{};shops=d.shops||{};events=d.events||{};}
+  }
+}
+
+async function saveToServer(){
+  const data = {meals, shops, events};
+  localStorage.setItem('kondate_cache', JSON.stringify(data));
+  try {
+    await fetch(GAS_URL, {
+      method:'POST',
+      body: JSON.stringify(data),
+      headers:{'Content-Type':'application/json'}
+    });
+    setStatus('✅ 同期済み ' + nowStr());
+  } catch(e) {
+    setStatus('⚠️ 保存失敗（再試行してください）');
+  }
+}
+
+async function syncNow(){
+  setStatus('🔄 同期中…');
+  await loadFromServer();
+  renderCalendar();
+  if(selDate) {
+    const parts = selDate.split('-').map(Number);
+    renderEventList(selDate);
+    renderShopList(selDate);
+    const mealInp = document.getElementById('mealInput');
+    if(mealInp) mealInp.value = meals[selDate]||'';
+  }
+}
+
+function nowStr(){
+  const n=new Date();
+  return `${String(n.getHours()).padStart(2,'0')}:${String(n.getMinutes()).padStart(2,'0')}`;
+}
+function setStatus(msg){document.getElementById('syncStatus').textContent=msg;}
+
+// ── Tab ───────────────────────────────────────────────────
+function showPanel(id,btn){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('panel-'+id).classList.add('active');
+  btn.classList.add('active');
+  if(id==='shop') renderShopAll();
+}
+
+// ── Calendar ──────────────────────────────────────────────
+function renderCalendar(){
+  document.getElementById('monthLabel').textContent=`${curYear}年 ${curMonth+1}月`;
+  const cells=document.getElementById('calCells'); cells.innerHTML='';
+  const firstDow=new Date(curYear,curMonth,1).getDay();
+  const daysInMon=new Date(curYear,curMonth+1,0).getDate();
+  const daysInPrev=new Date(curYear,curMonth,0).getDate();
+  const total=Math.ceil((firstDow+daysInMon)/7)*7;
+  let dayNum=1,nextNum=1;
+  for(let i=0;i<total;i++){
+    const cell=document.createElement('div'); cell.className='cal-cell';
+    let d,m,y;
+    if(i<firstDow){d=daysInPrev-firstDow+i+1;m=curMonth-1;y=curYear;cell.classList.add('other');}
+    else if(dayNum<=daysInMon){d=dayNum++;m=curMonth;y=curYear;}
+    else{d=nextNum++;m=curMonth+1;y=curYear;cell.classList.add('other');}
+    const key=dateKey(y,m,d);
+    if(d===today.getDate()&&m===today.getMonth()&&y===today.getFullYear()) cell.classList.add('today');
+    if(key===selDate) cell.classList.add('selected');
+    const dnum=document.createElement('div'); dnum.className='dnum'; dnum.textContent=d; cell.appendChild(dnum);
+    if(events[key]&&events[key].length>0){
+      sortEvents([...events[key]]).slice(0,2).forEach(ev=>{
+        const c=document.createElement('div'); c.className='ev-chip';
+        c.textContent=(ev.time==='allday'?'📌 ':`📌${ev.time} `)+ev.name; cell.appendChild(c);
+      });
+    }
+    if(meals[key]){const c=document.createElement('div');c.className='meal-chip';c.textContent='🍽 '+meals[key];cell.appendChild(c);}
+    if(shops[key]&&shops[key].length>0){const dot=document.createElement('div');dot.className='shop-dot';cell.appendChild(dot);}
+    cell.addEventListener('click',()=>selectDate(key,d,m,y));
+    cells.appendChild(cell);
+  }
+}
+function changeMonth(dir){curMonth+=dir;if(curMonth>11){curMonth=0;curYear++;}if(curMonth<0){curMonth=11;curYear--;}renderCalendar();}
+
+function buildTimeOptions(sel){
+  let o='';
+  for(let h=0;h<24;h++) for(let mm=0;mm<60;mm+=30){
+    const v=`${String(h).padStart(2,'0')}:${String(mm).padStart(2,'0')}`;
+    o+=`<option value="${v}"${v===sel?' selected':''}>${v}</option>`;
+  }
+  return o;
+}
+function sortEvents(list){
+  return list.sort((a,b)=>{
+    if(a.time==='allday'&&b.time!=='allday') return -1;
+    if(a.time!=='allday'&&b.time==='allday') return 1;
+    return a.time.localeCompare(b.time);
+  });
+}
+
+// ── Select date ───────────────────────────────────────────
+function selectDate(key,d,m,y){
+  selDate=key; renderCalendar();
+  const dow=DOW[new Date(y,m,d).getDay()];
+  document.getElementById('detail').innerHTML=`
+    <div class="detail-hdr"><div class="detail-date">${y}年${m+1}月${d}日（${dow}）</div></div>
+    <div class="detail-body">
+      <div class="section-label">📌 イベント</div>
+      <div class="ev-input-area">
+        <div class="ev-radio-row">
+          <label class="ev-radio-label"><input type="radio" name="evType_${key}" value="allday" checked onchange="toggleTimeSel('${key}')"> 全日</label>
+          <label class="ev-radio-label"><input type="radio" name="evType_${key}" value="time" onchange="toggleTimeSel('${key}')"> 時刻指定</label>
+        </div>
+        <div class="ev-input-row">
+          <select class="ev-time-sel" id="evTimeSel_${key}">${buildTimeOptions('09:00')}</select>
+          <input class="ev-text-inp" id="evInput_${key}" type="text" placeholder="例：通院、ゴミ出し、誕生日…" onkeydown="if(event.key==='Enter') addEventItem('${key}')">
+          <button class="ev-add-btn" onclick="addEventItem('${key}')">追加</button>
+        </div>
+      </div>
+      <ul class="ev-items" id="evList-${key}"></ul>
+      <div class="divider"></div>
+      <div class="section-label">🍽 夕食のおかず</div>
+      <div class="meal-row">
+        <input id="mealInput" type="text" placeholder="例：豚の生姜焼き" value="${meals[key]||''}" onkeydown="if(event.key==='Enter') saveMeal('${key}')">
+        <button class="save-btn" onclick="saveMeal('${key}')">保存</button>
+      </div>
+      <div class="divider"></div>
+      <div class="section-label">🛒 この日の買い物</div>
+      <div class="shop-input-row">
+        <input id="shopInput" type="text" placeholder="買うものを入力…" onkeydown="if(event.key==='Enter') addShopItem('${key}')">
+        <button class="shop-add-btn" onclick="addShopItem('${key}')">追加</button>
+      </div>
+      <ul class="shop-items" id="shopList-${key}"></ul>
+    </div>`;
+  renderEventList(key); renderShopList(key);
+}
+
+function toggleTimeSel(key){
+  const sel=document.getElementById('evTimeSel_'+key);
+  const r=document.querySelector(`input[name="evType_${key}"]:checked`);
+  sel.classList.toggle('show',r&&r.value==='time');
+}
+
+// ── Event CRUD ────────────────────────────────────────────
+async function addEventItem(key){
+  const inp=document.getElementById('evInput_'+key);
+  const name=inp.value.trim(); if(!name) return;
+  const r=document.querySelector(`input[name="evType_${key}"]:checked`);
+  const time=(r&&r.value==='time')?document.getElementById('evTimeSel_'+key).value:'allday';
+  if(!events[key]) events[key]=[];
+  events[key].push({name,time}); sortEvents(events[key]);
+  inp.value=''; renderEventList(key); renderCalendar();
+  await saveToServer();
+}
+
+function renderEventList(key){
+  const ul=document.getElementById('evList-'+key); if(!ul) return;
+  ul.innerHTML='';
+  const list=events[key]||[];
+  if(list.length===0){ul.innerHTML='<li class="empty">イベントはまだありません</li>';return;}
+  list.forEach((ev,i)=>{
+    const li=document.createElement('li'); li.className='ev-item'; li.id=`ev-item-${key}-${i}`;
+    const badge=ev.time==='allday'?`<span class="ev-allday-badge">全日</span>`:`<span class="ev-time-badge">${ev.time}</span>`;
+    li.innerHTML=`<div class="ev-item-row">${badge}<span class="ev-name">${ev.name}</span><button class="ev-edit-btn" onclick="openEvEdit('${key}',${i})">編集</button><button class="ev-del" onclick="deleteEventItem('${key}',${i})">✕</button></div>`;
+    ul.appendChild(li);
+  });
+}
+
+function openEvEdit(key,i){
+  document.querySelectorAll('.ev-edit-area').forEach(el=>el.remove());
+  const li=document.getElementById(`ev-item-${key}-${i}`); if(!li) return;
+  const ev=events[key][i]; const isTime=ev.time!=='allday';
+  const area=document.createElement('div'); area.className='ev-edit-area';
+  area.innerHTML=`
+    <select class="ev-edit-time-sel" id="evEditType_${key}_${i}" onchange="toggleEvEditTime('${key}',${i})" style="min-width:100px">
+      <option value="allday"${!isTime?' selected':''}>全日</option>
+      <option value="time"${isTime?' selected':''}>時刻指定</option>
+    </select>
+    <select class="ev-edit-time-sel" id="evEditTime_${key}_${i}" style="${isTime?'':'display:none'}">${buildTimeOptions(isTime?ev.time:'09:00')}</select>
+    <input class="ev-edit-inp" id="evEditInp_${key}_${i}" type="text" value="${ev.name}" onkeydown="if(event.key==='Enter') saveEvEdit('${key}',${i})">
+    <button class="ev-save-btn" onclick="saveEvEdit('${key}',${i})">保存</button>
+    <button class="ev-cancel-btn" onclick="closeEvEdit('${key}',${i})">取消</button>`;
+  li.appendChild(area);
+  document.getElementById(`evEditInp_${key}_${i}`).focus();
+}
+function toggleEvEditTime(key,i){
+  const type=document.getElementById(`evEditType_${key}_${i}`).value;
+  document.getElementById(`evEditTime_${key}_${i}`).style.display=type==='time'?'block':'none';
+}
+async function saveEvEdit(key,i){
+  const name=document.getElementById(`evEditInp_${key}_${i}`).value.trim(); if(!name) return;
+  const type=document.getElementById(`evEditType_${key}_${i}`).value;
+  const time=type==='time'?document.getElementById(`evEditTime_${key}_${i}`).value:'allday';
+  events[key][i]={name,time}; sortEvents(events[key]);
+  renderEventList(key); renderCalendar(); await saveToServer();
+}
+function closeEvEdit(key,i){const a=document.querySelector(`#ev-item-${key}-${i} .ev-edit-area`);if(a)a.remove();}
+async function deleteEventItem(key,i){
+  events[key].splice(i,1); if(events[key].length===0) delete events[key];
+  renderEventList(key); renderCalendar(); await saveToServer();
+}
+
+// ── Meal ──────────────────────────────────────────────────
+async function saveMeal(key){
+  const val=document.getElementById('mealInput').value.trim();
+  if(val) meals[key]=val; else delete meals[key];
+  renderCalendar();
+  const btn=document.querySelector('.save-btn');
+  btn.textContent='✓ 保存'; btn.style.background='#4a7c59';
+  setTimeout(()=>{btn.textContent='保存';btn.style.background='';},1200);
+  await saveToServer();
+}
+
+// ── Shop CRUD ─────────────────────────────────────────────
+async function addShopItem(key){
+  const inp=document.getElementById('shopInput'); const val=inp.value.trim(); if(!val) return;
+  if(!shops[key]) shops[key]=[];
+  shops[key].push({name:val,done:false}); inp.value='';
+  renderShopList(key); renderCalendar(); await saveToServer();
+}
+function renderShopList(key){
+  const ul=document.getElementById('shopList-'+key); if(!ul) return;
+  ul.innerHTML='';
+  const list=shops[key]||[];
+  if(list.length===0){ul.innerHTML='<li class="empty">買い物はまだありません</li>';return;}
+  list.forEach((item,i)=>{
+    const li=document.createElement('li'); li.className='shop-item'+(item.done?' done':''); li.id=`sh-item-${key}-${i}`;
+    li.innerHTML=`<div class="shop-item-row"><div class="chk" onclick="toggleShop('${key}',${i})">${item.done?'✓':''}</div><span class="sname">${item.name}</span><button class="shop-edit-btn" onclick="openShopEdit('${key}',${i})">編集</button><button class="sdel" onclick="deleteShop('${key}',${i})">✕</button></div>`;
+    ul.appendChild(li);
+  });
+}
+function openShopEdit(key,i){
+  document.querySelectorAll('.shop-edit-area').forEach(el=>el.remove());
+  const li=document.getElementById(`sh-item-${key}-${i}`); if(!li) return;
+  const area=document.createElement('div'); area.className='shop-edit-area';
+  area.innerHTML=`<input class="shop-edit-inp" id="shEditInp_${key}_${i}" type="text" value="${shops[key][i].name}" onkeydown="if(event.key==='Enter') saveShopEdit('${key}',${i})"><button class="shop-save-btn" onclick="saveShopEdit('${key}',${i})">保存</button><button class="shop-cancel-btn" onclick="closeShopEdit('${key}',${i})">取消</button>`;
+  li.appendChild(area);
+  document.getElementById(`shEditInp_${key}_${i}`).focus();
+}
+async function saveShopEdit(key,i){
+  const val=document.getElementById(`shEditInp_${key}_${i}`).value.trim(); if(!val) return;
+  shops[key][i].name=val; renderShopList(key); await saveToServer();
+}
+function closeShopEdit(key,i){const a=document.querySelector(`#sh-item-${key}-${i} .shop-edit-area`);if(a)a.remove();}
+async function toggleShop(key,i){shops[key][i].done=!shops[key][i].done;renderShopList(key);await saveToServer();}
+async function deleteShop(key,i){shops[key].splice(i,1);if(shops[key].length===0)delete shops[key];renderShopList(key);renderCalendar();await saveToServer();}
+
+// ── Shop all tab ──────────────────────────────────────────
+function renderShopAll(){
+  const c=document.getElementById('shopAllList'); c.innerHTML='';
+  const keys=Object.keys(shops).filter(k=>shops[k]&&shops[k].length>0).sort();
+  if(keys.length===0){c.innerHTML='<div class="empty" style="padding:40px">買い物の登録がまだありません<br>カレンダーから追加してください</div>';return;}
+  keys.forEach(key=>{
+    const [y,m,d]=key.split('-').map(Number);
+    const dow=DOW[new Date(y,m-1,d).getDay()];
+    const g=document.createElement('div'); g.className='date-group';
+    g.innerHTML=`<div class="date-group-hdr"><span>${m}月${d}日（${dow}）</span><span class="date-group-meal">${meals[key]?'🍽 '+meals[key]:''}</span></div><div class="date-group-body"><ul class="shop-items" id="all-${key}"></ul></div>`;
+    c.appendChild(g);
+    const ul=g.querySelector(`#all-${key}`);
+    shops[key].forEach((item,i)=>{
+      const li=document.createElement('li'); li.className='shop-item'+(item.done?' done':''); li.id=`all-sh-item-${key}-${i}`;
+      li.innerHTML=`<div class="shop-item-row"><div class="chk" onclick="toggleShopAll('${key}',${i})">${item.done?'✓':''}</div><span class="sname">${item.name}</span><button class="shop-edit-btn" onclick="openShopEditAll('${key}',${i})">編集</button><button class="sdel" onclick="deleteShopAll('${key}',${i})">✕</button></div>`;
+      ul.appendChild(li);
+    });
+  });
+}
+function openShopEditAll(key,i){
+  document.querySelectorAll('.shop-edit-area').forEach(el=>el.remove());
+  const li=document.getElementById(`all-sh-item-${key}-${i}`); if(!li) return;
+  const area=document.createElement('div'); area.className='shop-edit-area';
+  area.innerHTML=`<input class="shop-edit-inp" id="allShEditInp_${key}_${i}" type="text" value="${shops[key][i].name}" onkeydown="if(event.key==='Enter') saveShopEditAll('${key}',${i})"><button class="shop-save-btn" onclick="saveShopEditAll('${key}',${i})">保存</button><button class="shop-cancel-btn" onclick="closeShopEditAll('${key}',${i})">取消</button>`;
+  li.appendChild(area);
+  document.getElementById(`allShEditInp_${key}_${i}`).focus();
+}
+async function saveShopEditAll(key,i){
+  const val=document.getElementById(`allShEditInp_${key}_${i}`).value.trim(); if(!val) return;
+  shops[key][i].name=val; renderShopAll(); if(selDate===key) renderShopList(key); await saveToServer();
+}
+function closeShopEditAll(key,i){const a=document.querySelector(`#all-sh-item-${key}-${i} .shop-edit-area`);if(a)a.remove();}
+async function toggleShopAll(key,i){shops[key][i].done=!shops[key][i].done;renderShopAll();if(selDate===key)renderShopList(key);await saveToServer();}
+async function deleteShopAll(key,i){shops[key].splice(i,1);if(shops[key].length===0)delete shops[key];renderShopAll();renderCalendar();if(selDate===key)renderShopList(key);await saveToServer();}
+async function clearAllDone(){Object.keys(shops).forEach(k=>{shops[k]=shops[k].filter(i=>!i.done);if(shops[k].length===0)delete shops[k];});renderShopAll();renderCalendar();await saveToServer();}
+
+// ── 起動 ─────────────────────────────────────────────────
+(async()=>{
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+  document.getElementById('loadingMsg').textContent='データを読み込んでいます…';
+  await loadFromServer();
+  renderCalendar();
+  document.getElementById('loadingOverlay').classList.add('hidden');
+})();
+</script>
+</body>
+</html>
